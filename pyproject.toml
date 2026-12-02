@@ -5,11 +5,13 @@ description = "Corrective RAG (CRAG) agent powered by Qdrant hybrid search (BGE 
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
+    "deepeval>=4.3.7",
     "fastmcp>=2.14.0,<3.0.0",
     "langchain-community>=0.4.0",
     "langchain-core>=1.0.0",
     "langchain-google-genai>=4.0.0",
     "langchain-text-splitters>=1.0.0",
+    "langfuse>=5.2.0",
     "langgraph>=1.0.0",
     "langgraph-cli[inmem]>=0.4.0",
     "pydantic>=2.10.0",
@@ -24,6 +26,7 @@ dependencies = [
 crag-ingest = "hybrid_search_crag.ingest:main"
 crag-mcp = "hybrid_search_crag.mcp_server:main"
 crag-agent = "hybrid_search_crag.agent:main"
+crag-eval = "hybrid_search_crag.eval.runner:main"
 
 [dependency-groups]
 dev = [

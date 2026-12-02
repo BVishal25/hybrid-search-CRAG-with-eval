@@ -71,47 +71,53 @@ def build_qdrant_index(
     data_dir: Path = DATA_DIR,
     db_path: Path = DB_PATH,
     collection_name: str = COLLECTION_NAME,
+    chunk_size: int = CHUNK_SIZE,
+    chunk_overlap: int = CHUNK_OVERLAP,
 ) -> int:
     """Rebuild the Qdrant hybrid (dense + BM25 sparse) collection from local documents."""
     db_path.mkdir(parents=True, exist_ok=True)
     client = QdrantClient(path=str(db_path))
+    try:
+        if client.collection_exists(collection_name):
+            client.delete_collection(collection_name)
 
-    if client.collection_exists(collection_name):
-        client.delete_collection(collection_name)
-
-    client.create_collection(
-        collection_name=collection_name,
-        vectors_config={
-            "dense": models.VectorParams(
-                size=DENSE_VECTOR_SIZE,
-                distance=models.Distance.COSINE,
-            )
-        },
-        sparse_vectors_config={
-            "sparse": models.SparseVectorParams(modifier=models.Modifier.IDF)
-        },
-    )
-
-    chunks = load_and_chunk_folder(data_dir)
-    if not chunks:
-        print(f"No chunks extracted from {data_dir}.")
-        return 0
-
-    print(f"Loaded {len(chunks)} chunks from {data_dir}. Indexing into Qdrant...")
-    points = [
-        models.PointStruct(
-            id=uuid.uuid4().hex,
-            vector={
-                "dense": models.Document(text=item["text"], model=DENSE_MODEL),
-                "sparse": models.Document(text=item["text"], model=SPARSE_MODEL),
+        client.create_collection(
+            collection_name=collection_name,
+            vectors_config={
+                "dense": models.VectorParams(
+                    size=DENSE_VECTOR_SIZE,
+                    distance=models.Distance.COSINE,
+                )
             },
-            payload=item,
+            sparse_vectors_config={
+                "sparse": models.SparseVectorParams(modifier=models.Modifier.IDF)
+            },
         )
-        for item in chunks
-    ]
-    client.upsert(collection_name=collection_name, points=points)
-    print(f"Indexing complete: {len(points)} chunks stored in '{collection_name}'.")
-    return len(points)
+
+        chunks = load_and_chunk_folder(
+            data_dir, chunk_size=chunk_size, chunk_overlap=chunk_overlap
+        )
+        if not chunks:
+            print(f"No chunks extracted from {data_dir}.")
+            return 0
+
+        print(f"Loaded {len(chunks)} chunks from {data_dir}. Indexing into Qdrant...")
+        points = [
+            models.PointStruct(
+                id=uuid.uuid4().hex,
+                vector={
+                    "dense": models.Document(text=item["text"], model=DENSE_MODEL),
+                    "sparse": models.Document(text=item["text"], model=SPARSE_MODEL),
+                },
+                payload=item,
+            )
+            for item in chunks
+        ]
+        client.upsert(collection_name=collection_name, points=points)
+        print(f"Indexing complete: {len(points)} chunks stored in '{collection_name}'.")
+        return len(points)
+    finally:
+        client.close()
 
 
 def main() -> None:

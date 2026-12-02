@@ -15,7 +15,12 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.graph import END, StateGraph
 from pydantic import BaseModel, Field
 
-from hybrid_search_crag.config import LLM_MODEL, MCP_SERVER_URL, TAVILY_MAX_RESULTS
+from hybrid_search_crag.config import (
+    LLM_MODEL,
+    MCP_SERVER_URL,
+    RETRIEVAL_MODE,
+    TAVILY_MAX_RESULTS,
+)
 
 
 class CRAGState(TypedDict):
@@ -106,13 +111,22 @@ def extract_text(content: object) -> str:
     return str(content).strip()
 
 
+def get_mcp_client() -> Client:
+    """Return a FastMCP client targeting the configured MCP server URL."""
+    return Client(MCP_SERVER_URL)
+
+
 async def retrieve_mcp_node(state: CRAGState) -> dict:
     """Query the FastMCP hybrid search server for candidate documents."""
     query = state["query"]
-    async with Client(MCP_SERVER_URL) as client:
+    payload: dict[str, object] = {"query": query, "top_k": 5}
+    if RETRIEVAL_MODE != "hybrid_rerank":
+        payload["mode"] = RETRIEVAL_MODE
+
+    async with get_mcp_client() as client:
         search_results = await client.call_tool(
             "search_knowledge_base",
-            {"query": query, "top_k": 5},
+            payload,
         )
     items = json.loads(search_results.content[0].text)
     docs = [item["text"] for item in items]
@@ -151,7 +165,7 @@ async def grade_documents_node(state: CRAGState) -> dict:
     total_docs = len(documents)
     relevant_count = len(relevant_docs)
 
-    if relevant_count == total_docs:
+    if relevant_count > total_docs / 2:
         confidence = "CORRECT"
         web_search = False
     elif relevant_count > 0:
@@ -234,6 +248,75 @@ def build_crag_graph():
 
 
 crag_app = build_crag_graph()
+
+
+async def run_crag_traced(query: str, app=None) -> dict[str, object]:
+    """Execute the CRAG graph and capture full node trajectory, tools, and contexts."""
+    target_app = app or crag_app
+    initial_state: CRAGState = {
+        "query": query,
+        "transformed_query": "",
+        "documents": [],
+        "web_search_needed": False,
+        "confidence_score": "",
+        "generation": "",
+        "retry_count": 0,
+    }
+
+    retrieved_contexts: list[str] = []
+    graded_contexts: list[str] = []
+    final_contexts: list[str] = []
+    tools_called: list[dict[str, object]] = []
+    node_sequence: list[str] = []
+    final_state: dict[str, object] = dict(initial_state)
+
+    async for chunk in target_app.astream(initial_state, stream_mode="updates"):
+        for node_name, update in chunk.items():
+            node_sequence.append(node_name)
+            final_state.update(update)
+
+            if node_name == "retrieve_mcp":
+                retrieved_contexts = list(update.get("documents", []))
+                tools_called.append(
+                    {
+                        "name": "search_knowledge_base",
+                        "input_parameters": {"query": query, "top_k": 5},
+                        "output_count": len(retrieved_contexts),
+                    }
+                )
+            elif node_name == "grade_documents":
+                graded_contexts = list(update.get("documents", []))
+            elif node_name == "web_search":
+                final_contexts = list(update.get("documents", []))
+                tools_called.append(
+                    {
+                        "name": "tavily_web_search",
+                        "input_parameters": {
+                            "query": final_state.get("transformed_query") or query
+                        },
+                        "output_count": max(
+                            0, len(final_contexts) - len(graded_contexts)
+                        )
+                        if final_state.get("confidence_score") == "AMBIGUOUS"
+                        else len(final_contexts),
+                    }
+                )
+
+    if not final_contexts:
+        final_contexts = graded_contexts
+
+    return {
+        "query": query,
+        "transformed_query": str(final_state.get("transformed_query", "")),
+        "confidence_score": str(final_state.get("confidence_score", "")),
+        "web_search_needed": bool(final_state.get("web_search_needed", False)),
+        "retrieved_contexts": retrieved_contexts,
+        "graded_contexts": graded_contexts,
+        "final_contexts": final_contexts,
+        "generation": str(final_state.get("generation", "")),
+        "tools_called": tools_called,
+        "node_sequence": node_sequence,
+    }
 
 
 def main() -> None:

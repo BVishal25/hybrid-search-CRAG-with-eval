@@ -8,7 +8,7 @@ from typing import Any
 from fastmcp import FastMCP
 
 from hybrid_search_crag.config import MCP_HOST, MCP_PORT
-from hybrid_search_crag.retriever import HybridRetriever
+from hybrid_search_crag.retriever import HybridRetriever, RetrievalMode
 
 mcp = FastMCP(name="Hybrid_RAG_Server")
 
@@ -28,6 +28,7 @@ async def search_knowledge_base(
     query: str,
     top_k: int = 4,
     prefetch_k: int = 20,
+    mode: RetrievalMode | None = None,
 ) -> list[dict[str, Any]]:
     """Search the Tamil Nadu registration laws knowledge base using hybrid search.
 
@@ -38,6 +39,7 @@ async def search_knowledge_base(
         query: The specific query or question to look up.
         top_k: Number of final reranked chunks to return (default: 4).
         prefetch_k: Number of candidate chunks to retrieve before reranking (default: 20).
+        mode: Optional retrieval mode override ('dense', 'bm25', 'hybrid', 'hybrid_rerank').
 
     Returns:
         A list of relevant document chunks with source metadata and relevance scores.
@@ -49,6 +51,7 @@ async def search_knowledge_base(
         query=query,
         prefetch_k=prefetch_k,
         top_k=top_k,
+        mode=mode,
     )
 
 

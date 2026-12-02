@@ -20,6 +20,7 @@ wheels/
 # Local runtime storage & LangGraph state
 qdrant_storage/
 .langgraph_api/
+.deepeval/
 
 # OS / Editor
 .DS_Store

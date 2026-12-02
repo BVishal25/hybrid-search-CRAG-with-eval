@@ -30,3 +30,17 @@ MCP_SERVER_URL = os.getenv("MCP_SERVER_URL", f"http://{MCP_HOST}:{MCP_PORT}/mcp"
 
 LLM_MODEL = os.getenv("LLM_MODEL", "gemini-4-hydrogen")
 TAVILY_MAX_RESULTS = int(os.getenv("TAVILY_MAX_RESULTS", "3"))
+RETRIEVAL_MODE = os.getenv("RETRIEVAL_MODE", "hybrid_rerank")
+
+# Langfuse observability (optional; local JSONL tracking works when unset)
+LANGFUSE_PUBLIC_KEY = os.getenv("LANGFUSE_PUBLIC_KEY", "")
+LANGFUSE_SECRET_KEY = os.getenv("LANGFUSE_SECRET_KEY", "")
+LANGFUSE_HOST = os.getenv("LANGFUSE_HOST", "https://cloud.langfuse.com")
+
+# Regression gate thresholds (enforced by pytest / CI)
+EVAL_DATASET_PATH = Path(
+    os.getenv("EVAL_DATASET_PATH", str(PROJECT_ROOT / "eval" / "golden_dataset.json"))
+)
+EVAL_REPORTS_DIR = Path(
+    os.getenv("EVAL_REPORTS_DIR", str(PROJECT_ROOT / "reports" / "experiments"))
+)

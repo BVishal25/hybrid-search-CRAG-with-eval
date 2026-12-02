@@ -1,0 +1,71 @@
+name: EDD Regression Gate & CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  edd-regression-gate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv and Python 3.14
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.14"
+
+      - name: Install dependencies
+        run: uv sync --locked --dev
+
+      - name: Cache embedding and cross-encoder models
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/huggingface
+            ~/.cache/fastembed
+          key: ${{ runner.os }}-hf-models-${{ hashFiles('uv.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-hf-models-
+
+      - name: Run Ruff linter
+        run: uv run ruff check src tests
+
+      - name: Build Qdrant hybrid index
+        run: uv run crag-ingest
+
+      - name: Run pytest unit tests and EDD regression gate
+        env:
+          LANGFUSE_PUBLIC_KEY: ${{ secrets.LANGFUSE_PUBLIC_KEY }}
+          LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
+          LANGFUSE_HOST: ${{ secrets.LANGFUSE_HOST }}
+        run: uv run pytest -v
+
+      - name: Verify CLI evaluation regression gate
+        env:
+          LANGFUSE_PUBLIC_KEY: ${{ secrets.LANGFUSE_PUBLIC_KEY }}
+          LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
+          LANGFUSE_HOST: ${{ secrets.LANGFUSE_HOST }}
+        run: |
+          uv run crag-eval \
+            --mode hybrid_rerank \
+            --name ci_regression_run \
+            --top-k 5 \
+            --prefetch-k 20 \
+            --gate
+
+      - name: Upload evaluation reports and traces
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: edd-eval-reports
+          path: reports/
