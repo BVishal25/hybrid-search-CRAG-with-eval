@@ -140,6 +140,7 @@ uv run crag-agent "What amendments were made to the Tamil Nadu Registration Act 
 
 ## Documentation
 
+- [Developer Guide (Concepts, Code Structure & Links)](docs/developer_guide.md)
 - [Architecture Overview](docs/architecture.md)
 - [Usage & Configuration Guide](docs/usage.md)
 - [EDD Experiment Report](reports/EXPERIMENT_REPORT.md)
